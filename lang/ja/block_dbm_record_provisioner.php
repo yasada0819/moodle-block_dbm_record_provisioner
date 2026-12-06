@@ -147,3 +147,6 @@ $string['breakdown_exclude'] = '除外';
 $string['breakdown_show'] = '表示';
 $string['breakdown_more'] = 'ほか {$a} 名';
 $string['breakdown_external_hint'] = 'コース未登録のユーザーは生成対象から除外されます。含める場合は、対象者指定に戻って「コース未登録のユーザーも生成対象にする」を選択してください（権限が必要です）。';
+
+// ---- v0.2.0: コーホート候補 ----
+$string['cohort_option_label'] = '{$a->name}（登録者 {$a->enrolled} / 全 {$a->members} 名）';

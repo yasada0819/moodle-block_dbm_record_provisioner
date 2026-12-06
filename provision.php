@@ -456,7 +456,11 @@ if ($step === 'target') {
                 $cohorts = $resolver->get_course_cohorts();
                 $options = [0 => get_string('select_cohort', 'block_dbm_record_provisioner')];
                 foreach ($cohorts as $c) {
-                    $options[$c->id] = format_string($c->name);
+                    $options[$c->id] = get_string('cohort_option_label', 'block_dbm_record_provisioner', [
+                        'name'     => format_string($c->name),
+                        'enrolled' => (int)($c->enrolledcnt ?? 0),
+                        'members'  => (int)($c->memberscnt ?? 0),
+                    ]);
                 }
                 echo html_writer::select($options, 'cohortid', 0, false,
                     ['class' => 'custom-select custom-select-sm w-auto']);

@@ -188,20 +188,20 @@ class block_dbm_record_provisioner_target_resolver {
 
     // ----------------------------------------------------------------
     // ユーティリティ：コースから選べるコーホート一覧（UI用）
+    //
+    // コースが属するカテゴリとその上位（システムを含む）にあるコーホートを返す。
+    // Moodleコアの cohort_get_available_cohorts() を使うため、可視性の扱い
+    // （非表示コーホートは moodle/cohort:view がある場合のみ）もコアと同じになる。
+    // 各コーホートには memberscnt（全メンバー数）と enrolledcnt（コース登録者数）が付く。
     // ----------------------------------------------------------------
     public function get_course_cohorts(): array {
-        global $DB;
+        global $CFG;
+        require_once($CFG->dirroot . '/cohort/lib.php');
 
         $context = context_course::instance($this->courseid);
 
-        $sql = "SELECT DISTINCT c.id, c.name
-                  FROM {cohort} c
-                  JOIN {cohort_members} cm ON cm.cohortid = c.id
-                  JOIN {user_enrolments} ue ON ue.userid = cm.userid
-                  JOIN {enrol} e ON e.id = ue.enrolid AND e.courseid = :courseid
-                 ORDER BY c.name ASC";
-
-        return $DB->get_records_sql($sql, ['courseid' => $this->courseid]);
+        // 第4引数 $limit のデフォルトは25件なので、0（無制限）を明示する
+        return cohort_get_available_cohorts($context, COHORT_COUNT_ENROLLED_MEMBERS, 0, 0);
     }
 
     // ----------------------------------------------------------------

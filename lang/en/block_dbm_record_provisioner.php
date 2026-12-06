@@ -148,3 +148,6 @@ $string['breakdown_exclude'] = 'Excluded';
 $string['breakdown_show'] = 'Show';
 $string['breakdown_more'] = 'and {$a} more';
 $string['breakdown_external_hint'] = 'Users not enrolled in this course are excluded. To include them, go back to the target step and tick the option for non-enrolled users (requires permission).';
+
+// ---- v0.2.0: コーホート候補 ----
+$string['cohort_option_label'] = '{$a->name} ({$a->enrolled} enrolled / {$a->members} members)';
