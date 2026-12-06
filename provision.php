@@ -126,6 +126,11 @@ if ($step === 'select_map') {
             null, \core\output\notification::NOTIFY_ERROR);
     }
 
+    // 選択されたDBのフィールド一覧を最初のDBから取得（一致チェック済みなので代表でOK）
+    // フォームは代表DBのフィールドIDで送信し、保存時にフィールド名キーへ変換する
+    $first_dataid  = $dataids[0];
+    $fields        = $DB->get_records('data_fields', ['dataid' => $first_dataid], 'name ASC');
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $field_map      = optional_param_array('field_map',      [], PARAM_ALPHANUMEXT);
         $field_param    = optional_param_array('field_param',    [], PARAM_RAW);
@@ -133,27 +138,26 @@ if ($step === 'select_map') {
 
         $mapping = [];
         foreach ($field_map as $fieldid => $source) {
-            $mapping[(int)$fieldid] = [
+            if (!isset($fields[(int)$fieldid])) {
+                continue;
+            }
+            $mapping[$fields[(int)$fieldid]->name] = [
                 'source'   => $source,
                 'param'    => $field_param[$fieldid] ?? null,
                 'grouping' => $field_grouping[$fieldid] ?? 0,
             ];
         }
-        $config->field_mapping = json_encode($mapping);
+        $config->field_mapping = block_dbm_record_provisioner_provisioner::encode_mapping($mapping);
         dbm_record_provisioner_save_config($instance, $config);
 
         redirect(new moodle_url($PAGE->url, ['step' => 'target']));
     }
 
     // --- 表示 ---
-    // 選択されたDBのフィールド一覧を最初のDBから取得（一致チェック済みなので代表でOK）
-    $first_dataid  = $dataids[0];
-    $fields        = $DB->get_records('data_fields', ['dataid' => $first_dataid], 'name ASC');
-
-    // 保存済みマッピングがあればそれを使う。なければサイト管理のデフォルトを適用
-    if (!empty($config->field_mapping)) {
-        $saved_mapping = json_decode($config->field_mapping, true);
-    } else {
+    // 保存済みマッピングがあればそれを使う（フィールド名キー）。なければサイト管理のデフォルトを適用
+    $saved_mapping = block_dbm_record_provisioner_provisioner::normalize_mapping(
+        json_decode($config->field_mapping ?? '', true));
+    if (empty($saved_mapping)) {
         // サイト管理のデフォルトマッピングをフィールド名で照合
         $default_name_to_source = [];
         for ($i = 1; $i <= 5; $i++) {
@@ -167,7 +171,7 @@ if ($step === 'select_map') {
         $saved_mapping = [];
         foreach ($fields as $field) {
             $matched_source = $default_name_to_source[$field->name] ?? 'blank';
-            $saved_mapping[$field->id] = [
+            $saved_mapping[$field->name] = [
                 'source'   => $matched_source,
                 'param'    => $matched_source === 'profile' ? 'idnumber' : null,
                 'grouping' => 0,
@@ -220,8 +224,8 @@ if ($step === 'select_map') {
     $table->data = [];
 
     foreach ($fields as $field) {
-        $current_source = $saved_mapping[$field->id]['source'] ?? 'blank';
-        $current_param  = $saved_mapping[$field->id]['param']  ?? 0;
+        $current_source = $saved_mapping[$field->name]['source'] ?? 'blank';
+        $current_param  = $saved_mapping[$field->name]['param']  ?? 0;
 
         // ソース選択ドロップダウン（JS連動のためdata属性にfield_idを持たせる）
         $source_select = html_writer::select(
@@ -294,7 +298,7 @@ if ($step === 'select_map') {
             html_writer::select(
                 $grouping_options,
                 "field_grouping[{$field->id}]",
-                ($current_source === 'group') ? ($saved_mapping[$field->id]['grouping'] ?? 0) : 0,
+                ($current_source === 'group') ? ($saved_mapping[$field->name]['grouping'] ?? 0) : 0,
                 false,
                 ['class' => 'custom-select custom-select-sm']
             ),
@@ -378,8 +382,9 @@ if ($step === 'target') {
                 // CSVアップロード処理
                 $csv_field   = optional_param('csv_field', 'idnumber', PARAM_ALPHA);
                 $csv_content = dbm_record_provisioner_parse_csv_upload($courseid, $csv_field);
-                $params['userids'] = $csv_content['userids'];
-                $params['not_found'] = $csv_content['not_found'];
+                $params['userids']    = $csv_content['userids'];
+                $params['not_found']  = $csv_content['not_found'];
+                $params['duplicates'] = $csv_content['duplicates'];
                 break;
             case 'group':
                 $params['groupid'] = required_param('groupid', PARAM_INT);
@@ -389,9 +394,11 @@ if ($step === 'target') {
 
         // セッションに対象者情報を保存して次へ
         $SESSION->dbm_provisioner = [
-            'target_mode'   => $mode,
-            'target_params' => $params,
-            'csv_not_found' => $params['not_found'] ?? [],
+            'target_mode'    => $mode,
+            'target_params'  => $params,
+            'duplicate'      => optional_param('duplicate', 'skip', PARAM_ALPHA) === 'add' ? 'add' : 'skip',
+            'csv_not_found'  => $params['not_found'] ?? [],
+            'csv_duplicates' => $params['duplicates'] ?? [],
         ];
 
         redirect(new moodle_url($PAGE->url, ['step' => 'preview']));
@@ -581,7 +588,7 @@ if ($step === 'preview') {
     $userids = $resolver->resolve($target_mode, $target_params);
 
     $dataids = array_map('intval', explode(',', $config->selected_dataids ?? ''));
-    $mapping = json_decode($config->field_mapping ?? '{}', true);
+    $mapping = json_decode($config->field_mapping ?? '', true) ?: [];
 
     $provisioner = new block_dbm_record_provisioner_provisioner(
         $dataids, $mapping, $courseid, $USER->id
@@ -638,6 +645,24 @@ if ($step === 'preview') {
         echo html_writer::end_div();
     }
 
+    // CSVで複数ユーザーに一致したID一覧（どのユーザーか特定できないため除外）
+    $csv_duplicates = $session_data['csv_duplicates'] ?? [];
+    if (!empty($csv_duplicates)) {
+        echo html_writer::start_div('alert alert-warning');
+        echo html_writer::tag('p',
+            get_string('csv_duplicate_warning', 'block_dbm_record_provisioner',
+                count($csv_duplicates)),
+            ['class' => 'mb-1 font-weight-bold']
+        );
+        echo html_writer::tag('ul',
+            implode('', array_map(
+                fn($id) => html_writer::tag('li', s($id), ['class' => 'small']),
+                $csv_duplicates
+            ))
+        );
+        echo html_writer::end_div();
+    }
+
     // 実行フォーム
     $actionurl = new moodle_url($PAGE->url, ['step' => 'execute']);
     echo html_writer::start_tag('form', ['method' => 'post', 'action' => $actionurl]);
@@ -677,7 +702,7 @@ if ($step === 'execute') {
 
     $userids = $resolver->resolve($target_mode, $target_params);
     $dataids = array_map('intval', explode(',', $config->selected_dataids ?? ''));
-    $mapping = json_decode($config->field_mapping ?? '{}', true);
+    $mapping = json_decode($config->field_mapping ?? '', true) ?: [];
 
     $provisioner = new block_dbm_record_provisioner_provisioner(
         $dataids, $mapping, $courseid, $USER->id
@@ -768,22 +793,23 @@ function dbm_record_provisioner_save_config(stdClass $instance, stdClass $config
 /**
  * CSVファイルをアップロードして学籍番号→useridリストを返す
  *
- * @return array ['userids' => int[], 'not_found' => string[]]
+ * @return array ['userids' => int[], 'not_found' => string[], 'duplicates' => string[]]
  */
 function dbm_record_provisioner_parse_csv_upload(int $courseid, string $csv_field = 'idnumber'): array {
     global $DB;
 
     $file = $_FILES['csvfile'] ?? null;
     if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
-        return ['userids' => [], 'not_found' => []];
+        return ['userids' => [], 'not_found' => [], 'duplicates' => []];
     }
 
     // 対応するMoodleフィールド名（idnumber or username）
     $db_field  = ($csv_field === 'username') ? 'username' : 'idnumber';
 
     $lines     = file($file['tmp_name'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    $userids   = [];
-    $not_found = [];
+    $userids    = [];
+    $not_found  = [];
+    $duplicates = [];
 
     foreach ($lines as $line) {
         $value = trim(str_getcsv($line)[0] ?? '');
@@ -791,13 +817,20 @@ function dbm_record_provisioner_parse_csv_upload(int $courseid, string $csv_fiel
         if ($value === '' || $value === 'idnumber' || $value === 'username') {
             continue;
         }
-        $user = $DB->get_record('user', [$db_field => $value], 'id');
-        if ($user) {
-            $userids[] = $user->id;
+        // 削除済みユーザーは除外。idnumber はユニーク制約がないため複数一致もありうる
+        $users = $DB->get_records('user', [$db_field => $value, 'deleted' => 0], '', 'id');
+        if (count($users) === 1) {
+            $userids[] = (int)reset($users)->id;
+        } else if (count($users) > 1) {
+            $duplicates[] = $value;
         } else {
             $not_found[] = $value;
         }
     }
 
-    return ['userids' => array_unique($userids), 'not_found' => $not_found];
+    return [
+        'userids'    => array_values(array_unique($userids)),
+        'not_found'  => array_values(array_unique($not_found)),
+        'duplicates' => array_values(array_unique($duplicates)),
+    ];
 }

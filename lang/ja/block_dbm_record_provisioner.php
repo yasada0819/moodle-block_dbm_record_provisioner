@@ -110,6 +110,7 @@ $string['settings_mapping_fieldname_desc']   = 'データベースフィール�
 $string['settings_mapping_source']           = 'デフォルトのソース';
 $string['settings_mapping_nosource']         = '-- 未設定 --';
 $string['csv_not_found_warning'] = 'CSVの {$a} 件のIDがMoodleユーザーに見つかりませんでした（スキップされます）：';
+$string['csv_duplicate_warning'] = 'CSVの {$a} 件のIDが複数のMoodleユーザーに一致したため、特定できずスキップされます：';
 
 // ---- Admin bulk provision ----
 $string['bulk_provision_heading']           = '一括レコード生成（管理者）';
