@@ -132,3 +132,19 @@ $string['dbm_record_provisioner:provisionexternal'] = 'Provision records for use
 $string['include_external_heading'] = 'Users not enrolled in this course';
 $string['include_external'] = 'Also provision records for users not enrolled in this course (cohort, profile field or CSV only)';
 $string['include_external_desc'] = 'For uses such as assessment sheets that students should not see, it can be safer not to enrol students in the course. Non-enrolled users belong to no group, so fields sourced from group name stay empty and group assignment is not available.';
+
+// ---- v0.2.0: プレビュー内訳 ----
+$string['breakdown_heading'] = 'Target users breakdown';
+$string['breakdown_category'] = 'Category';
+$string['breakdown_count'] = 'Users';
+$string['breakdown_action'] = 'Action';
+$string['breakdown_list'] = 'List';
+$string['breakdown_enrolled'] = 'Enrolled in this course';
+$string['breakdown_external'] = 'Not enrolled in this course';
+$string['breakdown_not_found'] = 'No matching Moodle user (CSV)';
+$string['breakdown_duplicate'] = 'Matched more than one user (CSV)';
+$string['breakdown_generate'] = 'Provision';
+$string['breakdown_exclude'] = 'Excluded';
+$string['breakdown_show'] = 'Show';
+$string['breakdown_more'] = 'and {$a} more';
+$string['breakdown_external_hint'] = 'Users not enrolled in this course are excluded. To include them, go back to the target step and tick the option for non-enrolled users (requires permission).';

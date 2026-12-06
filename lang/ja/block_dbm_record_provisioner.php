@@ -131,3 +131,19 @@ $string['dbm_record_provisioner:provisionexternal'] = 'コース未登録のユ�
 $string['include_external_heading'] = 'コース未登録のユーザー';
 $string['include_external'] = 'コース未登録のユーザーも生成対象にする（コーホート・プロファイル・CSV指定のとき）';
 $string['include_external_desc'] = '評価票のように学生本人に見せない用途では、学生をコースに登録しないほうが安全な場合があります。未登録のユーザーはグループに所属していないため、ソースが「グループ名」のフィールドは空になり、グループ割り当てもできません。';
+
+// ---- v0.2.0: プレビュー内訳 ----
+$string['breakdown_heading'] = '対象者の内訳';
+$string['breakdown_category'] = '区分';
+$string['breakdown_count'] = '人数';
+$string['breakdown_action'] = '扱い';
+$string['breakdown_list'] = '一覧';
+$string['breakdown_enrolled'] = 'コース登録者';
+$string['breakdown_external'] = 'コース未登録';
+$string['breakdown_not_found'] = 'Moodleにユーザーが見つからない（CSV）';
+$string['breakdown_duplicate'] = '複数のユーザーに一致（CSV）';
+$string['breakdown_generate'] = '生成';
+$string['breakdown_exclude'] = '除外';
+$string['breakdown_show'] = '表示';
+$string['breakdown_more'] = 'ほか {$a} 名';
+$string['breakdown_external_hint'] = 'コース未登録のユーザーは生成対象から除外されます。含める場合は、対象者指定に戻って「コース未登録のユーザーも生成対象にする」を選択してください（権限が必要です）。';
