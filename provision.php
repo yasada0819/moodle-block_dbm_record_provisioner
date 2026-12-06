@@ -392,6 +392,11 @@ if ($step === 'target') {
             // 'all' はparams不要
         }
 
+        // コース外ユーザーを含めるか（権限がある場合のみ有効）
+        $params['include_external'] = in_array($mode, block_dbm_record_provisioner_target_resolver::EXTERNAL_MODES, true)
+            && optional_param('include_external', 0, PARAM_BOOL)
+            && has_capability('block/dbm_record_provisioner:provisionexternal', $context);
+
         // セッションに対象者情報を保存して次へ
         $SESSION->dbm_provisioner = [
             'target_mode'    => $mode,
@@ -531,6 +536,25 @@ if ($step === 'target') {
         echo html_writer::end_div(); // card
     }
 
+    // コース外ユーザーを含めるオプション（権限がある場合のみ表示）
+    if (has_capability('block/dbm_record_provisioner:provisionexternal', $context)) {
+        echo $OUTPUT->heading(get_string('include_external_heading', 'block_dbm_record_provisioner'), 4);
+        echo html_writer::tag('div',
+            html_writer::empty_tag('input', [
+                'type'  => 'checkbox',
+                'name'  => 'include_external',
+                'value' => 1,
+                'id'    => 'include_external',
+                'class' => 'mr-2',
+            ]) .
+            html_writer::tag('label', get_string('include_external', 'block_dbm_record_provisioner'),
+                ['for' => 'include_external']),
+            ['class' => 'form-check mb-1']
+        );
+        echo html_writer::tag('p', get_string('include_external_desc', 'block_dbm_record_provisioner'),
+            ['class' => 'small text-muted ml-4 mb-3']);
+    }
+
     // 重複時の動作選択
     echo $OUTPUT->heading(get_string('duplicate_handling', 'block_dbm_record_provisioner'), 4);
     $dup_options = [
@@ -582,6 +606,10 @@ if ($step === 'preview') {
 
     $target_mode   = $session_data['target_mode'];
     $target_params = $session_data['target_params'];
+    // 権限が外れていた場合に備えて再確認
+    if (!has_capability('block/dbm_record_provisioner:provisionexternal', $context)) {
+        $target_params['include_external'] = false;
+    }
     $duplicate     = $session_data['duplicate'] ?? 'skip';
 
     // 対象ユーザー解決
@@ -699,6 +727,10 @@ if ($step === 'execute') {
     $duplicate     = optional_param('duplicate', 'skip', PARAM_ALPHA);
     $target_mode   = $session_data['target_mode'];
     $target_params = $session_data['target_params'];
+    // 権限が外れていた場合に備えて再確認
+    if (!has_capability('block/dbm_record_provisioner:provisionexternal', $context)) {
+        $target_params['include_external'] = false;
+    }
 
     $userids = $resolver->resolve($target_mode, $target_params);
     $dataids = array_map('intval', explode(',', $config->selected_dataids ?? ''));

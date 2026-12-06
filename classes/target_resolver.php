@@ -5,72 +5,111 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * 対象者解決クラス
  *
- * 5パターンの指定方法から、空レコード生成対象のユーザーIDリストを返す。
- * provisioner.php から呼び出して使う。
+ * 指定方法から、空レコード生成対象のユーザーIDリストを返す。
  *
  * 解決パターン：
- *   - all      : コース受講者全員
+ *   - all      : コース登録者全員
  *   - role     : ロール指定
  *   - cohort   : コーホート指定
  *   - profile  : プロファイルフィールド値で絞り込み
- *   - csv      : CSVアップロード（idnumberリスト）
+ *   - csv      : CSVアップロード（idnumber / username リスト）
  *   - group    : グループ指定
+ *
+ * コース外ユーザー（v0.2.0〜）
+ *   cohort / profile / csv は、コース未登録のユーザーも候補に含めうる。
+ *   resolve_detailed() で「登録者」「未登録者」に分けて返し、
+ *   params['include_external'] が true のときだけ未登録者も生成対象にする。
+ *   （評価票として使う場合、学生をコースに登録しないほうが安全なケースがあるため）
  */
 class block_dbm_record_provisioner_target_resolver {
 
+    /** @var string[] コース外ユーザーを候補に含めうるモード */
+    const EXTERNAL_MODES = ['cohort', 'profile', 'csv'];
+
     /** @var int コースID */
     private $courseid;
+
+    /** @var int[]|null コース登録者IDのキャッシュ */
+    private $enrolledids = null;
 
     public function __construct(int $courseid) {
         $this->courseid = $courseid;
     }
 
     /**
-     * 対象ユーザーIDリストを返す
+     * 生成対象のユーザーIDリストを返す
      *
-     * @param string $mode  解決パターン（all / cohort / profile / csv / group）
+     * @param string $mode   解決パターン
      * @param array  $params モードごとのパラメータ
+     *   - role    : ['roleid' => int]
      *   - cohort  : ['cohortid' => int]
      *   - profile : ['fieldid' => int, 'value' => string]
      *   - csv     : ['userids' => int[]]  ※呼び出し元でCSVパース済みのIDリストを渡す
      *   - group   : ['groupid' => int]
+     *   共通      : ['include_external' => bool]  コース未登録者も対象にするか
      * @return int[] ユーザーIDの配列（重複なし）
      */
     public function resolve(string $mode, array $params = []): array {
+        $detail = $this->resolve_detailed($mode, $params);
+        if (!empty($params['include_external'])) {
+            return array_values(array_unique(array_merge($detail['enrolled'], $detail['external'])));
+        }
+        return $detail['enrolled'];
+    }
+
+    /**
+     * 候補者を「コース登録者」と「コース未登録者」に分けて返す（プレビューの内訳表示用）
+     *
+     * @return array ['enrolled' => int[], 'external' => int[]]
+     */
+    public function resolve_detailed(string $mode, array $params = []): array {
+        $candidates = $this->get_candidates($mode, $params);
+        $enrolled   = $this->get_enrolled_ids();
+
+        $in  = array_values(array_intersect($candidates, $enrolled));
+        $out = array_values(array_diff($candidates, $enrolled));
+
+        return ['enrolled' => $in, 'external' => $out];
+    }
+
+    /**
+     * モードに応じた候補者（コース登録の有無を問わない）
+     */
+    private function get_candidates(string $mode, array $params): array {
         switch ($mode) {
             case 'all':
-                return $this->resolve_all();
+                return $this->get_enrolled_ids();
             case 'role':
-                return $this->resolve_role($params['roleid'] ?? 0);
+                return $this->candidates_role((int)($params['roleid'] ?? 0));
             case 'cohort':
-                return $this->resolve_cohort($params['cohortid'] ?? 0);
+                return $this->candidates_cohort((int)($params['cohortid'] ?? 0));
             case 'profile':
-                return $this->resolve_profile($params['fieldid'] ?? 0, $params['value'] ?? '');
+                return $this->candidates_profile((int)($params['fieldid'] ?? 0), (string)($params['value'] ?? ''));
             case 'csv':
-                return $this->resolve_csv($params['userids'] ?? []);
+                return array_values(array_unique(array_map('intval', $params['userids'] ?? [])));
             case 'group':
-                return $this->resolve_group($params['groupid'] ?? 0);
+                return $this->candidates_group((int)($params['groupid'] ?? 0));
             default:
                 return [];
         }
     }
 
-    // ----------------------------------------------------------------
-    // パターン①：コース受講者全員
-    // ----------------------------------------------------------------
-    private function resolve_all(): array {
-        global $DB;
-
-        $context = context_course::instance($this->courseid);
-        $users   = get_enrolled_users($context, '', 0, 'u.id');
-
-        return array_keys($users);
+    /**
+     * コース登録者のIDリスト
+     */
+    private function get_enrolled_ids(): array {
+        if ($this->enrolledids === null) {
+            $context = context_course::instance($this->courseid);
+            $users   = get_enrolled_users($context, '', 0, 'u.id');
+            $this->enrolledids = array_map('intval', array_keys($users));
+        }
+        return $this->enrolledids;
     }
 
     // ----------------------------------------------------------------
-    // パターン②：ロール指定
+    // ロール指定（コースコンテキストのロール割り当て＝登録者が前提）
     // ----------------------------------------------------------------
-    private function resolve_role(int $roleid): array {
+    private function candidates_role(int $roleid): array {
         global $DB;
 
         if ($roleid <= 0) {
@@ -79,7 +118,6 @@ class block_dbm_record_provisioner_target_resolver {
 
         $context = context_course::instance($this->courseid);
 
-        // 指定ロールかつコース受講済みのユーザーに絞る
         $sql = "SELECT DISTINCT u.id
                   FROM {user} u
                   JOIN {role_assignments} ra ON ra.userid = u.id
@@ -95,111 +133,61 @@ class block_dbm_record_provisioner_target_resolver {
             'contextid' => $context->id,
         ]);
 
-        return array_keys($records);
+        return array_map('intval', array_keys($records));
     }
 
     // ----------------------------------------------------------------
-    // パターン③：コーホート指定
+    // コーホート指定（コース登録の有無を問わずメンバー全員）
     // ----------------------------------------------------------------
-    private function resolve_cohort(int $cohortid): array {
+    private function candidates_cohort(int $cohortid): array {
         global $DB;
 
         if ($cohortid <= 0) {
             return [];
         }
 
-        // コーホートメンバーのうち、このコースに受講登録されているユーザーに絞る
-        $context = context_course::instance($this->courseid);
-        $enrolled = get_enrolled_users($context, '', 0, 'u.id');
-
-        if (empty($enrolled)) {
-            return [];
-        }
-
-        list($in_sql, $in_params) = $DB->get_in_or_equal(array_keys($enrolled), SQL_PARAMS_NAMED, 'uid');
-        $in_params['cohortid'] = $cohortid;
-
-        $sql = "SELECT cm.userid
+        $sql = "SELECT DISTINCT cm.userid
                   FROM {cohort_members} cm
-                 WHERE cm.cohortid = :cohortid
-                   AND cm.userid $in_sql";
+                  JOIN {user} u ON u.id = cm.userid AND u.deleted = 0
+                 WHERE cm.cohortid = :cohortid";
 
-        $records = $DB->get_records_sql($sql, $in_params);
-        return array_keys($records);
+        $records = $DB->get_records_sql($sql, ['cohortid' => $cohortid]);
+        return array_map('intval', array_keys($records));
     }
 
     // ----------------------------------------------------------------
-    // パターン③：プロファイルフィールド値で絞り込み
+    // プロファイルフィールド値（コース登録の有無を問わない）
     // ----------------------------------------------------------------
-    private function resolve_profile(int $fieldid, string $value): array {
+    private function candidates_profile(int $fieldid, string $value): array {
         global $DB;
 
         if ($fieldid <= 0 || $value === '') {
             return [];
         }
 
-        $context  = context_course::instance($this->courseid);
-        $enrolled = get_enrolled_users($context, '', 0, 'u.id');
+        $sql = "SELECT DISTINCT d.userid
+                  FROM {user_info_data} d
+                  JOIN {user} u ON u.id = d.userid AND u.deleted = 0
+                 WHERE d.fieldid = :fieldid
+                   AND " . $DB->sql_compare_text('d.data', 255) . " = " . $DB->sql_compare_text(':value', 255);
 
-        if (empty($enrolled)) {
-            return [];
-        }
-
-        list($in_sql, $in_params) = $DB->get_in_or_equal(array_keys($enrolled), SQL_PARAMS_NAMED, 'uid');
-        $in_params['fieldid'] = $fieldid;
-        $in_params['value']   = $value;
-
-        $sql = "SELECT uid.userid
-                  FROM {user_info_data} uid
-                 WHERE uid.fieldid = :fieldid
-                   AND uid.data    = :value
-                   AND uid.userid $in_sql";
-
-        $records = $DB->get_records_sql($sql, $in_params);
-        return array_keys($records);
+        $records = $DB->get_records_sql($sql, ['fieldid' => $fieldid, 'value' => $value]);
+        return array_map('intval', array_keys($records));
     }
 
     // ----------------------------------------------------------------
-    // パターン④：CSVアップロード（学籍番号リスト）
+    // グループ指定
     // ----------------------------------------------------------------
-    private function resolve_csv(array $userids): array {
-        global $DB;
-
-        if (empty($userids)) {
-            return [];
-        }
-
-        // コース受講者に絞る
-        $context  = context_course::instance($this->courseid);
-        $enrolled = get_enrolled_users($context, '', 0, 'u.id');
-
-        if (empty($enrolled)) {
-            return [];
-        }
-
-        // CSVのIDリストと受講者リストの積集合
-        $enrolled_ids = array_keys($enrolled);
-        $filtered     = array_intersect($userids, $enrolled_ids);
-
-        return array_values(array_unique($filtered));
-    }
-
-    // ----------------------------------------------------------------
-    // パターン⑤：グループ指定
-    // ----------------------------------------------------------------
-    private function resolve_group(int $groupid): array {
-        global $DB;
-
+    private function candidates_group(int $groupid): array {
         if ($groupid <= 0) {
             return [];
         }
-
         $members = groups_get_members($groupid, 'u.id');
-        return array_keys($members);
+        return array_map('intval', array_keys($members));
     }
 
     // ----------------------------------------------------------------
-    // ユーティリティ：コース内のコーホート一覧を返す（UI用）
+    // ユーティリティ：コースから選べるコーホート一覧（UI用）
     // ----------------------------------------------------------------
     public function get_course_cohorts(): array {
         global $DB;
@@ -217,7 +205,7 @@ class block_dbm_record_provisioner_target_resolver {
     }
 
     // ----------------------------------------------------------------
-    // ユーティリティ：コース内のカスタムプロファイルフィールド一覧（UI用）
+    // ユーティリティ：カスタムプロファイルフィールド一覧（UI用）
     // ----------------------------------------------------------------
     public function get_profile_fields(): array {
         global $DB;

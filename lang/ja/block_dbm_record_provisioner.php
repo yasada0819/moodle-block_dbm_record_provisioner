@@ -126,3 +126,8 @@ $string['admin_group_no_grouping']          = '（一括モードではグルー
 $string['backtoadmin']                      = '設定ページに戻る';
 $string['error_no_category_selected']       = 'カテゴリを選択してください。';
 
+// ---- v0.2.0: コース外ユーザー ----
+$string['dbm_record_provisioner:provisionexternal'] = 'コース未登録のユーザーも生成対象にする';
+$string['include_external_heading'] = 'コース未登録のユーザー';
+$string['include_external'] = 'コース未登録のユーザーも生成対象にする（コーホート・プロファイル・CSV指定のとき）';
+$string['include_external_desc'] = '評価票のように学生本人に見せない用途では、学生をコースに登録しないほうが安全な場合があります。未登録のユーザーはグループに所属していないため、ソースが「グループ名」のフィールドは空になり、グループ割り当てもできません。';

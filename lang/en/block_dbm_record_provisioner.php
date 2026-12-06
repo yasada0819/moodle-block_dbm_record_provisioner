@@ -127,3 +127,8 @@ $string['backtoadmin']                      = 'Back to settings';
 
 $string['error_no_category_selected'] = 'Please select a category.';
 
+// ---- v0.2.0: コース外ユーザー ----
+$string['dbm_record_provisioner:provisionexternal'] = 'Provision records for users not enrolled in the course';
+$string['include_external_heading'] = 'Users not enrolled in this course';
+$string['include_external'] = 'Also provision records for users not enrolled in this course (cohort, profile field or CSV only)';
+$string['include_external_desc'] = 'For uses such as assessment sheets that students should not see, it can be safer not to enrol students in the course. Non-enrolled users belong to no group, so fields sourced from group name stay empty and group assignment is not available.';
