@@ -43,11 +43,36 @@ class block_dbm_record_provisioner_provisioner {
     /** @var array dataid => courseid のキャッシュ */
     private $dbcourses = [];
 
+    /** @var array CSV列の値 [userid => [列名 => 値]]（csv_parser::parse() の values） */
+    private $csvvalues = [];
+
     public function __construct(array $dataids, array $mapping, int $courseid, int $operatorid) {
         $this->dataids    = $dataids;
         $this->mapping    = self::normalize_mapping($mapping);
         $this->courseid   = $courseid;
         $this->operatorid = $operatorid;
+    }
+
+    /**
+     * ソース「CSV列」で使う値をセットする
+     *
+     * @param array $values [userid => [列名 => 値]]
+     */
+    public function set_csv_values(array $values): void {
+        $this->csvvalues = $values;
+    }
+
+    /**
+     * ソースが「CSV列」のフィールドについて、フィールド名 => 列名 を返す
+     */
+    public static function get_csv_columns_in_mapping(array $byname): array {
+        $out = [];
+        foreach ($byname as $fieldname => $map) {
+            if (($map['source'] ?? '') === 'csv_col') {
+                $out[$fieldname] = trim((string)($map['param'] ?? ''));
+            }
+        }
+        return $out;
     }
 
     // ----------------------------------------------------------------
@@ -287,8 +312,12 @@ class block_dbm_record_provisioner_provisioner {
                 return $group ? $group->name : '';
 
             case 'csv_col':
-                // CSV列から事前にパースした値（provision.phpがmappingに埋め込む想定）
-                return is_array($map['param'] ?? null) ? (string)($map['param'][$userid] ?? '') : '';
+                // 対象者CSVの指定列の値（param に列名が入っている）
+                $column = trim((string)($map['param'] ?? ''));
+                if ($column === '') {
+                    return '';
+                }
+                return (string)($this->csvvalues[$userid][$column] ?? '');
 
             default:
                 return '';

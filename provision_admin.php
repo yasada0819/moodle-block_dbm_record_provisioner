@@ -304,7 +304,7 @@ if ($step === 'select_map') {
         'fullname' => get_string('source_fullname',  'block_dbm_record_provisioner'),
         'profile'  => get_string('source_profile',   'block_dbm_record_provisioner'),
         'group'    => get_string('source_group',     'block_dbm_record_provisioner'),
-        'csv_col'  => get_string('source_csv_col',   'block_dbm_record_provisioner'),
+        // 'csv_col' は管理者一括ツールでは使えない（対象者CSVがないため）
     ];
 
     $profile_fields   = $DB->get_records('user_info_field', null, 'name ASC', 'id, name, shortname');

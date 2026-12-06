@@ -135,6 +135,7 @@ if ($step === 'select_map') {
         $field_map      = optional_param_array('field_map',      [], PARAM_ALPHANUMEXT);
         $field_param    = optional_param_array('field_param',    [], PARAM_RAW);
         $field_grouping = optional_param_array('field_grouping', [], PARAM_INT);
+        $field_csvcol   = optional_param_array('field_csvcol',   [], PARAM_TEXT);
 
         $mapping = [];
         foreach ($field_map as $fieldid => $source) {
@@ -143,7 +144,8 @@ if ($step === 'select_map') {
             }
             $mapping[$fields[(int)$fieldid]->name] = [
                 'source'   => $source,
-                'param'    => $field_param[$fieldid] ?? null,
+                'param'    => ($source === 'csv_col') ? trim($field_csvcol[$fieldid] ?? '')
+                                                      : ($field_param[$fieldid] ?? null),
                 'grouping' => $field_grouping[$fieldid] ?? 0,
             ];
         }
@@ -308,10 +310,25 @@ if ($step === 'select_map') {
             ]
         );
 
+        // csv_col用：列名の入力欄（source=csv_colのときだけ表示）
+        $csv_input = html_writer::tag('div',
+            html_writer::empty_tag('input', [
+                'type'        => 'text',
+                'name'        => "field_csvcol[{$field->id}]",
+                'value'       => ($current_source === 'csv_col') ? (string)$current_param : '',
+                'placeholder' => get_string('csv_col_placeholder', 'block_dbm_record_provisioner'),
+                'class'       => 'form-control form-control-sm',
+            ]),
+            [
+                'class' => 'dbm-param-csv' . ($current_source === 'csv_col' ? '' : ' d-none'),
+                'id'    => "param_csv_{$field->id}",
+            ]
+        );
+
         // パラメータ不要のときのダッシュ
         $no_param = html_writer::tag('div', '—',
             [
-                'class' => 'text-muted' . (!in_array($current_source, ['profile', 'group']) ? '' : ' d-none'),
+                'class' => 'text-muted' . (!in_array($current_source, ['profile', 'group', 'csv_col']) ? '' : ' d-none'),
                 'id'    => "param_none_{$field->id}",
             ]
         );
@@ -319,7 +336,7 @@ if ($step === 'select_map') {
         $table->data[] = [
             format_string($field->name) . html_writer::tag('small', ' (' . $field->type . ')', ['class' => 'text-muted']),
             $source_select,
-            $no_param . $profile_select . $group_select,
+            $no_param . $profile_select . $group_select . $csv_input,
         ];
     }
     echo html_writer::table($table);
@@ -333,10 +350,12 @@ function dbmUpdateParam(select) {
     var noneEl    = document.getElementById('param_none_'    + fieldId);
     var profileEl = document.getElementById('param_profile_' + fieldId);
     var groupEl   = document.getElementById('param_group_'   + fieldId);
+    var csvEl     = document.getElementById('param_csv_'     + fieldId);
 
-    if (noneEl)    noneEl.classList.toggle('d-none',    source === 'profile' || source === 'group');
+    if (noneEl)    noneEl.classList.toggle('d-none',    source === 'profile' || source === 'group' || source === 'csv_col');
     if (profileEl) profileEl.classList.toggle('d-none', source !== 'profile');
     if (groupEl)   groupEl.classList.toggle('d-none',   source !== 'group');
+    if (csvEl)     csvEl.classList.toggle('d-none',     source !== 'csv_col');
 }
 JS;
     echo html_writer::tag('script', $js);
@@ -381,7 +400,7 @@ if ($step === 'target') {
             case 'csv':
                 // CSVアップロード処理
                 $csv_field   = optional_param('csv_field', 'idnumber', PARAM_ALPHA);
-                $csv_content = dbm_record_provisioner_parse_csv_upload($courseid, $csv_field);
+                $csv_content = dbm_record_provisioner_parse_csv_upload($csv_field);
                 $params['userids']    = $csv_content['userids'];
                 $params['not_found']  = $csv_content['not_found'];
                 $params['duplicates'] = $csv_content['duplicates'];
@@ -404,6 +423,8 @@ if ($step === 'target') {
             'duplicate'      => optional_param('duplicate', 'skip', PARAM_ALPHA) === 'add' ? 'add' : 'skip',
             'csv_not_found'  => $params['not_found'] ?? [],
             'csv_duplicates' => $params['duplicates'] ?? [],
+            'csv_columns'    => $csv_content['columns'] ?? [],
+            'csv_values'     => $csv_content['values']  ?? [],
         ];
 
         redirect(new moodle_url($PAGE->url, ['step' => 'preview']));
@@ -666,6 +687,31 @@ if ($step === 'preview') {
     $csv_duplicates   = $session_data['csv_duplicates'] ?? [];
     echo dbm_record_provisioner_render_breakdown($detail, $include_external, $csv_not_found, $csv_duplicates);
 
+    // ソース「CSV列」のフィールドの確認
+    $csv_map = block_dbm_record_provisioner_provisioner::get_csv_columns_in_mapping(
+        block_dbm_record_provisioner_provisioner::normalize_mapping($mapping));
+    if (!empty($csv_map)) {
+        if ($target_mode !== 'csv') {
+            // 対象者指定がCSVでなければ値の出どころがない
+            echo $OUTPUT->notification(get_string('csv_col_no_csv', 'block_dbm_record_provisioner',
+                implode('、', array_map('s', array_keys($csv_map)))), \core\output\notification::NOTIFY_WARNING);
+        } else {
+            $csv_columns = $session_data['csv_columns'] ?? [];
+            $missing = [];
+            foreach ($csv_map as $fieldname => $column) {
+                if ($column === '' || !in_array($column, $csv_columns, true)) {
+                    $missing[] = s($fieldname) . ' ← ' . ($column === '' ? '—' : s($column));
+                }
+            }
+            if (!empty($missing)) {
+                echo $OUTPUT->notification(get_string('csv_col_missing', 'block_dbm_record_provisioner', (object)[
+                    'fields'  => implode('、', $missing),
+                    'columns' => empty($csv_columns) ? '—' : implode('、', array_map('s', $csv_columns)),
+                ]), \core\output\notification::NOTIFY_WARNING);
+            }
+        }
+    }
+
     // 実行フォーム
     $actionurl = new moodle_url($PAGE->url, ['step' => 'execute']);
     echo html_writer::start_tag('form', ['method' => 'post', 'action' => $actionurl]);
@@ -715,6 +761,7 @@ if ($step === 'execute') {
         $dataids, $mapping, $courseid, $USER->id
     );
 
+    $provisioner->set_csv_values($session_data['csv_values'] ?? []);
     $result = $provisioner->provision($userids, $duplicate);
 
     // configdataに直近バッチのrecord_id範囲を保存
@@ -798,48 +845,18 @@ function dbm_record_provisioner_save_config(stdClass $instance, stdClass $config
 }
 
 /**
- * CSVファイルをアップロードして学籍番号→useridリストを返す
+ * アップロードされた対象者CSVを読み込む
+ * 形式・文字コードの扱いは block_dbm_record_provisioner_csv_parser を参照
  *
- * @return array ['userids' => int[], 'not_found' => string[], 'duplicates' => string[]]
+ * @param string $csv_field 'idnumber' または 'username'
+ * @return array csv_parser::parse() の戻り値
  */
-function dbm_record_provisioner_parse_csv_upload(int $courseid, string $csv_field = 'idnumber'): array {
-    global $DB;
-
+function dbm_record_provisioner_parse_csv_upload(string $csv_field = 'idnumber'): array {
     $file = $_FILES['csvfile'] ?? null;
-    if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
-        return ['userids' => [], 'not_found' => [], 'duplicates' => []];
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        return ['userids' => [], 'not_found' => [], 'duplicates' => [], 'columns' => [], 'values' => []];
     }
-
-    // 対応するMoodleフィールド名（idnumber or username）
-    $db_field  = ($csv_field === 'username') ? 'username' : 'idnumber';
-
-    $lines     = file($file['tmp_name'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    $userids    = [];
-    $not_found  = [];
-    $duplicates = [];
-
-    foreach ($lines as $line) {
-        $value = trim(str_getcsv($line)[0] ?? '');
-        // ヘッダー行スキップ（idnumber / username どちらでも）
-        if ($value === '' || $value === 'idnumber' || $value === 'username') {
-            continue;
-        }
-        // 削除済みユーザーは除外。idnumber はユニーク制約がないため複数一致もありうる
-        $users = $DB->get_records('user', [$db_field => $value, 'deleted' => 0], '', 'id');
-        if (count($users) === 1) {
-            $userids[] = (int)reset($users)->id;
-        } else if (count($users) > 1) {
-            $duplicates[] = $value;
-        } else {
-            $not_found[] = $value;
-        }
-    }
-
-    return [
-        'userids'    => array_values(array_unique($userids)),
-        'not_found'  => array_values(array_unique($not_found)),
-        'duplicates' => array_values(array_unique($duplicates)),
-    ];
+    return block_dbm_record_provisioner_csv_parser::parse(file_get_contents($file['tmp_name']), $csv_field);
 }
 
 /**

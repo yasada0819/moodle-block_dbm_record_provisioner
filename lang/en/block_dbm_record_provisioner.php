@@ -60,7 +60,7 @@ $string['select_role']          = '-- Select role --';
 $string['select_cohort']  = '-- Select cohort --';
 $string['select_group']   = '-- Select group --';
 $string['profile_value_placeholder'] = 'Enter value to match';
-$string['csv_upload_desc'] = 'Upload a CSV file with one {$a} per row (header row is optional).';
+$string['csv_upload_desc']           = 'Upload a CSV file with one {$a} per line in the first column. Additional columns (e.g. team number) can be put into fields with the \'CSV column\' mapping source. If the first row is a header (first cell idnumber / username), its cells are used as column names; otherwise columns are named Column 2, Column 3, and so on. UTF-8 and Shift_JIS are both accepted.';
 
 $string['duplicate_handling'] = 'If a user already has an empty record...';
 $string['duplicate_skip']     = 'Skip (do not add another)';
@@ -151,3 +151,9 @@ $string['breakdown_external_hint'] = 'Users not enrolled in this course are excl
 
 // ---- v0.2.0: コーホート候補 ----
 $string['cohort_option_label'] = '{$a->name} ({$a->enrolled} enrolled / {$a->members} members)';
+
+// ---- v0.2.0: CSV列 ----
+$string['csv_col_default'] = 'Column {$a}';
+$string['csv_col_placeholder'] = 'CSV column name (e.g. Team)';
+$string['csv_col_no_csv'] = 'Fields sourced from a CSV column ({$a}) will be empty, because the target users were not specified by CSV upload.';
+$string['csv_col_missing'] = 'These columns were not found in the CSV, so the fields will be empty: {$a->fields} (CSV columns: {$a->columns})';

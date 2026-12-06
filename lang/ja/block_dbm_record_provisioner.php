@@ -60,7 +60,7 @@ $string['select_role']               = '-- ロールを選択 --';
 $string['select_cohort']             = '-- コーホートを選択 --';
 $string['select_group']              = '-- グループを選択 --';
 $string['profile_value_placeholder'] = '一致する値を入力';
-$string['csv_upload_desc']           = '{$a} を1行1件で記載したCSVファイルをアップロードしてください（ヘッダー行は省略可）。';
+$string['csv_upload_desc']           = '1列目に {$a} を1行1件で記載したCSVファイルをアップロードしてください。2列目以降に班番号などを入れると、マッピングのソース「CSV列」でフィールドに入れられます。1行目をヘッダー（1列目が idnumber / username）にすると、2列目以降の見出しが列名になります（省略時は「列2」「列3」…）。文字コードはUTF-8・Shift_JISのどちらでも構いません。';
 
 $string['duplicate_handling'] = '同一ユーザーの空レコードが既にある場合…';
 $string['duplicate_skip']     = 'スキップする（重複して追加しない）';
@@ -150,3 +150,9 @@ $string['breakdown_external_hint'] = 'コース未登録のユーザーは生成
 
 // ---- v0.2.0: コーホート候補 ----
 $string['cohort_option_label'] = '{$a->name}（登録者 {$a->enrolled} / 全 {$a->members} 名）';
+
+// ---- v0.2.0: CSV列 ----
+$string['csv_col_default'] = '列{$a}';
+$string['csv_col_placeholder'] = 'CSVの列名（例：班番号）';
+$string['csv_col_no_csv'] = 'ソースが「CSV列」のフィールド（{$a}）は空になります。対象者指定がCSVアップロードではないためです。';
+$string['csv_col_missing'] = 'CSVに次の列が見つからないため、該当フィールドは空になります：{$a->fields}（CSVの列：{$a->columns}）';
