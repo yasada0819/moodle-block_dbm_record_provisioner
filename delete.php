@@ -80,26 +80,21 @@ function dbm_provisioner_get_deletable_records(array $dataids, int $from, int $t
         return [];
     }
 
-    // マッピングで値を入れたフィールドIDを取得（これらは最初から値があって当然なので除外）
-    $mapping = json_decode($config->field_mapping ?? '{}', true);
-    $provisioned_fieldids = [];
-    foreach ($mapping as $fieldid => $map) {
-        if (($map['source'] ?? 'blank') !== 'blank') {
-            $provisioned_fieldids[] = (int)$fieldid;
-        }
+    // マッピングで値を入れたフィールドは最初から値があって当然なので判定から除外する
+    // （フィールドIDはDBごとに異なるため、DBごとにフィールド名から引く）
+    $mapping = block_dbm_record_provisioner_provisioner::normalize_mapping(
+        json_decode($config->field_mapping ?? '', true));
+    $mapped_by_db = [];
+    foreach ($dataids as $dataid) {
+        $fields = $DB->get_records('data_fields', ['dataid' => $dataid], '', 'id, name');
+        $mapped_by_db[$dataid] = block_dbm_record_provisioner_provisioner::get_mapped_fieldids($fields, $mapping);
     }
 
     // バッチ内に1件でも「マッピング外フィールドに入力済み」があれば丸ごと削除不可（null を返す）
     foreach ($records as $rec) {
-        $contents = $DB->get_records('data_content', ['recordid' => $rec->id], '', 'fieldid, content');
-        foreach ($contents as $c) {
-            // マッピングで値を入れたフィールドはスキップ
-            if (in_array((int)$c->fieldid, $provisioned_fieldids)) {
-                continue;
-            }
-            if ($c->content !== null && $c->content !== '') {
-                return null; // 教員が入力済み → 削除不可
-            }
+        $ignore = $mapped_by_db[(int)$rec->dataid] ?? [];
+        if (!block_dbm_record_provisioner_provisioner::is_untouched_record((int)$rec->id, $ignore)) {
+            return null; // 教員が入力済み → 削除不可
         }
     }
 

@@ -255,9 +255,14 @@ if ($step === 'select_map') {
         $field_param    = optional_param_array('field_param',    [], PARAM_RAW);
         $field_grouping = optional_param_array('field_grouping', [], PARAM_INT);
 
+        // 代表DBのフィールドIDで送信されたものをフィールド名キーへ変換する
+        // （複数DBではフィールドIDが異なるため）
         $mapping = [];
         foreach ($field_map as $fieldid => $source) {
-            $mapping[(int)$fieldid] = [
+            if (!isset($fields[(int)$fieldid])) {
+                continue;
+            }
+            $mapping[$fields[(int)$fieldid]->name] = [
                 'source'   => $source,
                 'param'    => $field_param[$fieldid]    ?? null,
                 'grouping' => $field_grouping[$fieldid] ?? 0,
@@ -265,16 +270,16 @@ if ($step === 'select_map') {
         }
 
         $SESSION->$SESSION_KEY = array_merge($session_data, [
-            'field_mapping' => json_encode($mapping),
+            'field_mapping' => block_dbm_record_provisioner_provisioner::encode_mapping($mapping),
         ]);
         redirect(new moodle_url($PAGE->url, ['step' => 'target']));
     }
 
     // サイト管理のデフォルトマッピングを初期値として使用
     $saved_mapping_json = $session_data['field_mapping'] ?? null;
-    if ($saved_mapping_json) {
-        $saved_mapping = json_decode($saved_mapping_json, true);
-    } else {
+    $saved_mapping = block_dbm_record_provisioner_provisioner::normalize_mapping(
+        $saved_mapping_json ? json_decode($saved_mapping_json, true) : null);
+    if (empty($saved_mapping)) {
         $default_name_to_source = [];
         for ($i = 1; $i <= 5; $i++) {
             $name   = get_config('block_dbm_record_provisioner', "mapping_name_{$i}");
@@ -286,7 +291,7 @@ if ($step === 'select_map') {
         $saved_mapping = [];
         foreach ($fields as $field) {
             $matched_source = $default_name_to_source[$field->name] ?? 'blank';
-            $saved_mapping[$field->id] = [
+            $saved_mapping[$field->name] = [
                 'source'   => $matched_source,
                 'param'    => $matched_source === 'profile' ? 'idnumber' : null,
                 'grouping' => 0,
@@ -348,8 +353,8 @@ if ($step === 'select_map') {
     $table->data = [];
 
     foreach ($fields as $field) {
-        $current_source = $saved_mapping[$field->id]['source'] ?? 'blank';
-        $current_param  = $saved_mapping[$field->id]['param']  ?? 0;
+        $current_source = $saved_mapping[$field->name]['source'] ?? 'blank';
+        $current_param  = $saved_mapping[$field->name]['param']  ?? 0;
 
         $source_select = html_writer::select(
             $source_options,
@@ -550,7 +555,7 @@ if ($step === 'target') {
 if ($step === 'preview') {
 
     $selected_dbids = $session_data['selected_dbids'] ?? [];
-    $mapping        = json_decode($session_data['field_mapping'] ?? '{}', true);
+    $mapping        = json_decode($session_data['field_mapping'] ?? '', true) ?: [];
     $target_mode    = $session_data['target_mode']   ?? 'all';
     $target_params  = $session_data['target_params'] ?? [];
     $duplicate      = $session_data['duplicate']     ?? 'skip';
@@ -645,7 +650,7 @@ if ($step === 'preview') {
 if ($step === 'execute') {
 
     $selected_dbids = $session_data['selected_dbids'] ?? [];
-    $mapping        = json_decode($session_data['field_mapping'] ?? '{}', true);
+    $mapping        = json_decode($session_data['field_mapping'] ?? '', true) ?: [];
     $target_mode    = $session_data['target_mode']   ?? 'all';
     $target_params  = $session_data['target_params'] ?? [];
     $duplicate      = $session_data['duplicate']     ?? 'skip';

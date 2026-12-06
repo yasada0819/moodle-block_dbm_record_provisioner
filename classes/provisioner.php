@@ -10,29 +10,131 @@ defined('MOODLE_INTERNAL') || die();
  *
  * 生成したバッチの record_id 範囲は呼び出し元（provision.php）が
  * configdata に保存する。
+ *
+ * マッピング形式（v0.1.15〜）
+ *   フィールドID ではなく「フィールド名」をキーにする。
+ *   複数DBに同時生成するとき、DBごとにフィールドIDが異なるため。
+ *   保存形式: {"version":2,"byname":{"氏名":{"source":"fullname",...}, ...}}
+ *   旧形式（フィールドIDキー）は normalize_mapping() で読み込み時に変換する。
  */
 class block_dbm_record_provisioner_provisioner {
+
+    /** @var int マッピング保存形式のバージョン */
+    const MAPPING_VERSION = 2;
+
+    /** @var string[] source=profile で直接参照してよい mdl_user の列 */
+    const USER_FIELDS = ['idnumber', 'email', 'department', 'institution', 'city', 'country', 'phone1', 'phone2'];
 
     /** @var int[] 対象DBモジュールIDの配列 */
     private $dataids;
 
-    /** @var array フィールドマッピング設定
-     *  [ 'db_field_id' => ['source' => 'idnumber'|'fullname'|'profile'|'group'|'csv_col'|'blank',
-     *                      'param'  => mixed] ]
+    /** @var array フィールド名キーのマッピング設定
+     *  [ 'フィールド名' => ['source' => 'fullname'|'profile'|'group'|'csv_col'|'blank',
+     *                      'param' => mixed, 'grouping' => int] ]
      */
     private $mapping;
 
-    /** @var int コースID */
+    /** @var int コースID（参考値。グループ解決にはDBごとのコースIDを使う） */
     private $courseid;
 
     /** @var int 操作ユーザーID */
     private $operatorid;
 
+    /** @var array dataid => courseid のキャッシュ */
+    private $dbcourses = [];
+
     public function __construct(array $dataids, array $mapping, int $courseid, int $operatorid) {
         $this->dataids    = $dataids;
-        $this->mapping    = $mapping;
+        $this->mapping    = self::normalize_mapping($mapping);
         $this->courseid   = $courseid;
         $this->operatorid = $operatorid;
+    }
+
+    // ----------------------------------------------------------------
+    // マッピング形式のユーティリティ
+    // ----------------------------------------------------------------
+
+    /**
+     * 保存されたマッピング（新旧どちらの形式でも）をフィールド名キーの配列に変換する。
+     *
+     * @param array|null $raw json_decode(..., true) した値
+     * @return array フィールド名 => 設定
+     */
+    public static function normalize_mapping(?array $raw): array {
+        global $DB;
+
+        if (empty($raw)) {
+            return [];
+        }
+
+        // 新形式
+        if (isset($raw['version']) && (int)$raw['version'] === self::MAPPING_VERSION) {
+            return is_array($raw['byname'] ?? null) ? $raw['byname'] : [];
+        }
+
+        // 旧形式：キーが mdl_data_fields.id → フィールド名に変換
+        $ids = array_filter(array_map('intval', array_keys($raw)));
+        if (empty($ids)) {
+            return [];
+        }
+        $names = $DB->get_records_list('data_fields', 'id', $ids, '', 'id, name');
+
+        $byname = [];
+        foreach ($raw as $fieldid => $map) {
+            $fieldid = (int)$fieldid;
+            if (isset($names[$fieldid])) {
+                $byname[$names[$fieldid]->name] = $map;
+            }
+        }
+        return $byname;
+    }
+
+    /**
+     * フィールド名キーのマッピングを保存用JSONにする。
+     */
+    public static function encode_mapping(array $byname): string {
+        return json_encode(['version' => self::MAPPING_VERSION, 'byname' => $byname]);
+    }
+
+    /**
+     * 指定DBのフィールドのうち、マッピングで値を入れる（blank以外の）フィールドIDを返す。
+     *
+     * @param stdClass[] $fields mdl_data_fields のレコード
+     * @param array      $byname フィールド名キーのマッピング
+     * @return int[]
+     */
+    public static function get_mapped_fieldids(array $fields, array $byname): array {
+        $ids = [];
+        foreach ($fields as $field) {
+            $source = $byname[$field->name]['source'] ?? 'blank';
+            if ($source !== 'blank' && $source !== '') {
+                $ids[] = (int)$field->id;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * レコードが「まだ誰も入力していない」状態かを判定する。
+     * マッピングで値を入れたフィールドは最初から値があって当然なので判定から除外する。
+     *
+     * @param int   $recordid
+     * @param int[] $ignore_fieldids マッピングで値を入れたフィールドID
+     * @return bool
+     */
+    public static function is_untouched_record(int $recordid, array $ignore_fieldids): bool {
+        global $DB;
+
+        $contents = $DB->get_records('data_content', ['recordid' => $recordid], '', 'id, fieldid, content');
+        foreach ($contents as $c) {
+            if (in_array((int)$c->fieldid, $ignore_fieldids, true)) {
+                continue;
+            }
+            if ($c->content !== null && $c->content !== '') {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ----------------------------------------------------------------
@@ -59,8 +161,10 @@ class block_dbm_record_provisioner_provisioner {
             // DB別ユーザーリストがあればそちらを優先
             $targets = !empty($per_db_userids[$dataid]) ? $per_db_userids[$dataid] : $userids;
 
-            // このDBのフィールド定義を取得
-            $fields = $DB->get_records('data_fields', ['dataid' => $dataid], 'id ASC');
+            // このDBのフィールド定義・所属コース
+            $fields          = $DB->get_records('data_fields', ['dataid' => $dataid], 'id ASC');
+            $mapped_fieldids = self::get_mapped_fieldids($fields, $this->mapping);
+            $courseid        = $this->get_db_courseid($dataid);
 
             $db_inserted = 0;
             $db_skipped  = 0;
@@ -68,67 +172,76 @@ class block_dbm_record_provisioner_provisioner {
             foreach ($targets as $userid) {
 
                 // 重複チェック（スキップモードのみ）
-                if ($duplicate === 'skip') {
-                    $existing = $this->find_empty_record($dataid, $userid);
-                    if ($existing) {
-                        $db_skipped++;
-                        continue;
-                    }
+                if ($duplicate === 'skip' && $this->find_empty_record($dataid, $userid, $mapped_fieldids)) {
+                    $db_skipped++;
+                    continue;
                 }
 
                 // mdl_data_records に1行INSERT
-                $record             = new stdClass();
-                $record->userid     = $userid;
-                $record->dataid     = $dataid;
-                $record->groupid    = 0;
+                $record               = new stdClass();
+                $record->userid       = $userid;
+                $record->dataid       = $dataid;
+                $record->groupid      = 0;
                 $record->timecreated  = time();
                 $record->timemodified = time();
-                $record->approved   = 1; // 承認済み状態で生成
+                $record->approved     = 1; // 承認済み状態で生成
 
                 $record_id = $DB->insert_record('data_records', $record);
                 $all_record_ids[] = $record_id;
 
                 // mdl_data_content に各フィールドの値をINSERT
                 foreach ($fields as $field) {
-                    $content             = new stdClass();
-                    $content->fieldid    = $field->id;
-                    $content->recordid   = $record_id;
-                    $content->content    = $this->resolve_field_value($field, $userid);
-                    $content->content1   = null;
-                    $content->content2   = null;
-                    $content->content3   = null;
-                    $content->content4   = null;
+                    $content           = new stdClass();
+                    $content->fieldid  = $field->id;
+                    $content->recordid = $record_id;
+                    $content->content  = $this->resolve_field_value($field, $userid, $courseid);
+                    $content->content1 = null;
+                    $content->content2 = null;
+                    $content->content3 = null;
+                    $content->content4 = null;
                     $DB->insert_record('data_content', $content);
                 }
 
                 $db_inserted++;
             }
 
-            $inserted          += $db_inserted;
-            $skipped           += $db_skipped;
-            $per_db[$dataid]    = ['inserted' => $db_inserted, 'skipped' => $db_skipped];
+            $inserted       += $db_inserted;
+            $skipped        += $db_skipped;
+            $per_db[$dataid] = ['inserted' => $db_inserted, 'skipped' => $db_skipped];
         }
 
         return [
-            'inserted'       => $inserted,
-            'skipped'        => $skipped,
-            'min_record_id'  => !empty($all_record_ids) ? min($all_record_ids) : 0,
-            'max_record_id'  => !empty($all_record_ids) ? max($all_record_ids) : 0,
-            'per_db'         => $per_db,
+            'inserted'      => $inserted,
+            'skipped'       => $skipped,
+            'min_record_id' => !empty($all_record_ids) ? min($all_record_ids) : 0,
+            'max_record_id' => !empty($all_record_ids) ? max($all_record_ids) : 0,
+            'per_db'        => $per_db,
         ];
+    }
+
+    // ----------------------------------------------------------------
+    // DBが属するコースID（グループ名の解決に使う）
+    // 管理者一括ツールでは複数コースのDBを扱うため、DBごとに引く。
+    // ----------------------------------------------------------------
+    private function get_db_courseid(int $dataid): int {
+        global $DB;
+        if (!isset($this->dbcourses[$dataid])) {
+            $this->dbcourses[$dataid] = (int)$DB->get_field('data', 'course', ['id' => $dataid]);
+        }
+        return $this->dbcourses[$dataid];
     }
 
     // ----------------------------------------------------------------
     // フィールド値の解決
     // マッピング設定に従って、各フィールドに入れる値を返す。
     // ----------------------------------------------------------------
-    private function resolve_field_value(stdClass $field, int $userid): string {
+    private function resolve_field_value(stdClass $field, int $userid, int $courseid): string {
         global $DB;
 
-        // このフィールドのマッピング設定を取得
-        $map = $this->mapping[$field->id] ?? null;
+        // このフィールドのマッピング設定を取得（フィールド名で引く）
+        $map = $this->mapping[$field->name] ?? null;
 
-        if (!$map || $map['source'] === 'blank') {
+        if (!$map || ($map['source'] ?? 'blank') === 'blank') {
             return '';
         }
 
@@ -140,37 +253,42 @@ class block_dbm_record_provisioner_provisioner {
                 return $user ? $user->lastname . $user->firstname : '';
 
             case 'profile':
-                // プロファイルフィールド or idnumber
-                // param が 'idnumber' のときは mdl_user.idnumber を返す
-                // param が 数値のときはカスタムプロファイルフィールドを返す
-                $param = $map['param'] ?? 0;
-                if ($param === 'idnumber' || $param === 0 && ($map['param_type'] ?? '') === 'idnumber') {
-                    $user = $DB->get_record('user', ['id' => $userid], 'idnumber');
-                    return $user ? $user->idnumber : '';
+                // param が mdl_user の列名（idnumber, email など）なら mdl_user から
+                // param が数値ならカスタムプロファイルフィールド（mdl_user_info_data）から
+                $param = (string)($map['param'] ?? '');
+                if (in_array($param, self::USER_FIELDS, true)) {
+                    $value = $DB->get_field('user', $param, ['id' => $userid]);
+                    return $value === false || $value === null ? '' : (string)$value;
                 }
                 $fieldid = (int)$param;
-                if (!$fieldid) return '';
-                $data = $DB->get_record('user_info_data',
-                    ['userid' => $userid, 'fieldid' => $fieldid], 'data');
-                return $data ? $data->data : '';
+                if (!$fieldid) {
+                    return '';
+                }
+                $data = $DB->get_field('user_info_data', 'data', ['userid' => $userid, 'fieldid' => $fieldid]);
+                return $data === false || $data === null ? '' : (string)$data;
 
             case 'group':
                 // グループ名（グルーピングIDで絞り込む。0=絞り込みなし）
+                if ($courseid <= 0) {
+                    return '';
+                }
                 $groupingid = (int)($map['grouping'] ?? 0);
-                $groups     = groups_get_user_groups($this->courseid, $userid);
+                $groups     = groups_get_user_groups($courseid, $userid);
                 if ($groupingid > 0) {
                     $groupids = isset($groups[$groupingid]) ? array_values($groups[$groupingid]) : [];
                 } else {
                     // グルーピング指定なし → 全グループのうち最初の1件
                     $groupids = isset($groups[0]) ? array_values($groups[0]) : [];
                 }
-                if (empty($groupids)) return '';
+                if (empty($groupids)) {
+                    return '';
+                }
                 $group = groups_get_group($groupids[0]);
                 return $group ? $group->name : '';
 
             case 'csv_col':
-                // CSV列から事前にパースした値（provision.phpがmappingに埋め込む）
-                return $map['param'][$userid] ?? '';
+                // CSV列から事前にパースした値（provision.phpがmappingに埋め込む想定）
+                return is_array($map['param'] ?? null) ? (string)($map['param'][$userid] ?? '') : '';
 
             default:
                 return '';
@@ -178,34 +296,22 @@ class block_dbm_record_provisioner_provisioner {
     }
 
     // ----------------------------------------------------------------
-    // 空レコードの存在確認
-    // 同一ユーザーの「全フィールドが空」のレコードが存在するか調べる。
+    // 「未入力レコード」の存在確認
+    // 同一ユーザーのレコードのうち、マッピングで値を入れたフィールド以外が
+    // すべて空のもの（＝このブロックが生成して、まだ誰も入力していないもの）
+    // があるか調べる。
     // ----------------------------------------------------------------
-    private function find_empty_record(int $dataid, int $userid): bool {
+    private function find_empty_record(int $dataid, int $userid, array $mapped_fieldids): bool {
         global $DB;
 
         $records = $DB->get_records('data_records',
             ['dataid' => $dataid, 'userid' => $userid], 'id ASC', 'id');
 
-        if (empty($records)) {
-            return false;
-        }
-
         foreach ($records as $rec) {
-            // このレコードの全contentが空かチェック
-            $contents = $DB->get_records('data_content', ['recordid' => $rec->id], '', 'content');
-            $all_empty = true;
-            foreach ($contents as $c) {
-                if ($c->content !== null && $c->content !== '') {
-                    $all_empty = false;
-                    break;
-                }
-            }
-            if ($all_empty) {
-                return true; // 空レコードが1件でもあればスキップ
+            if (self::is_untouched_record((int)$rec->id, $mapped_fieldids)) {
+                return true; // 未入力レコードが1件でもあればスキップ
             }
         }
-
         return false;
     }
 
@@ -233,23 +339,23 @@ class block_dbm_record_provisioner_provisioner {
             // DB別ユーザーリストがあればそちらを優先
             $targets = !empty($per_db_userids[$dataid]) ? $per_db_userids[$dataid] : $userids;
 
+            $fields          = $DB->get_records('data_fields', ['dataid' => $dataid], 'id ASC');
+            $mapped_fieldids = self::get_mapped_fieldids($fields, $this->mapping);
+
             $db_insert = 0;
             $db_skip   = 0;
 
             foreach ($targets as $userid) {
-                if ($duplicate === 'skip') {
-                    $existing = $this->find_empty_record($dataid, $userid);
-                    if ($existing) {
-                        $db_skip++;
-                        continue;
-                    }
+                if ($duplicate === 'skip' && $this->find_empty_record($dataid, $userid, $mapped_fieldids)) {
+                    $db_skip++;
+                    continue;
                 }
                 $db_insert++;
             }
 
-            $will_insert        += $db_insert;
-            $will_skip          += $db_skip;
-            $per_db[$dataid]     = ['will_insert' => $db_insert, 'will_skip' => $db_skip];
+            $will_insert    += $db_insert;
+            $will_skip      += $db_skip;
+            $per_db[$dataid] = ['will_insert' => $db_insert, 'will_skip' => $db_skip];
         }
 
         return [
@@ -274,7 +380,7 @@ class block_dbm_record_provisioner_provisioner {
 
         $signatures = [];
         foreach ($dataids as $dataid) {
-            $fields = $DB->get_records('data_fields', ['dataid' => $dataid], 'name ASC', 'name, type');
+            $fields = $DB->get_records('data_fields', ['dataid' => $dataid], 'name ASC', 'id, name, type');
             // フィールド名+型を文字列化してシグネチャとする
             $sig = implode(',', array_map(
                 fn($f) => $f->name . ':' . $f->type,
