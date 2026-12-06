@@ -3,7 +3,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'block_dbm_record_provisioner';
-$plugin->version   = 2026120700;
+$plugin->version   = 2026120710;
 $plugin->requires  = 2022041900; // Moodle 4.0 以上
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.1.15';
+$plugin->release   = '0.2.0';

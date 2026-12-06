@@ -109,8 +109,6 @@ $string['settings_mapping_fieldname']       = 'Field name (exact match)';
 $string['settings_mapping_fieldname_desc']  = 'Enter the exact name of the database field.';
 $string['settings_mapping_source']          = 'Default source';
 $string['settings_mapping_nosource']        = '-- Not set --';
-$string['csv_not_found_warning'] = '{$a} ID(s) in the CSV could not be matched to any Moodle user and will be skipped:';
-$string['csv_duplicate_warning'] = '{$a} ID(s) in the CSV matched more than one Moodle user and will be skipped:';
 
 // ---- Admin bulk provision ----
 $string['bulk_provision_heading']           = 'Bulk record provisioning (admin)';
