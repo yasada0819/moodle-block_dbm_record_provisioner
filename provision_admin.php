@@ -24,6 +24,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $SESSION_KEY = 'dbm_provisioner_admin';
 
 // ================================================================
+// STEP: cancel - ウィザードを中断（セッションの途中データを消して戻る）
+// 生成は最終ステップまで行わないので、DBへの書き込みはない。
+// 管理者一括ツールは途中データをすべてセッションに持つので、ここで全部消える。
+// ================================================================
+if ($step === 'cancel') {
+    require_sesskey();
+    unset($SESSION->$SESSION_KEY);
+    redirect(new moodle_url('/admin/settings.php', ['section' => 'blocksettingdbm_record_provisioner']));
+}
+
+// ================================================================
 // ユーティリティ：カテゴリ以下のコース一覧を再帰的に取得
 // ================================================================
 function dbm_admin_get_courses_in_category(int $categoryid): array {
@@ -123,7 +134,7 @@ if ($step === 'select_category') {
         'class' => 'btn btn-primary mr-2',
     ]);
     echo html_writer::link(
-        new moodle_url('/admin/settings.php', ['section' => 'blocksettingdbm_record_provisioner']),
+        new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
         get_string('cancel'),
         ['class' => 'btn btn-secondary']
     );
@@ -195,6 +206,11 @@ if ($step === 'select_db') {
             get_string('back_button', 'block_dbm_record_provisioner'),
             ['class' => 'btn btn-secondary']
         );
+        echo html_writer::link(
+            new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
+            get_string('cancel'),
+            ['class' => 'btn btn-outline-secondary ml-2']
+        );
         echo $OUTPUT->footer();
         exit;
     }
@@ -230,6 +246,11 @@ if ($step === 'select_db') {
         new moodle_url($PAGE->url, ['step' => 'select_category']),
         get_string('back_button', 'block_dbm_record_provisioner'),
         ['class' => 'btn btn-secondary']
+    );
+    echo html_writer::link(
+        new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
+        get_string('cancel'),
+        ['class' => 'btn btn-outline-secondary ml-2']
     );
     echo html_writer::end_div();
     echo html_writer::end_tag('form');
@@ -313,16 +334,8 @@ if ($step === 'select_map') {
     // enabled_user_fieldsをprofile選択肢に反映
     $enabled_user_fields = get_config('block_dbm_record_provisioner', 'enabled_user_fields');
     $enabled_user_fields = $enabled_user_fields ? explode(',', $enabled_user_fields) : ['idnumber'];
-    $user_field_labels = [
-        'idnumber'    => 'idnumber（' . get_string('idnumber')    . '）',
-        'email'       => 'email（'    . get_string('email')       . '）',
-        'department'  => 'department（' . get_string('department') . '）',
-        'institution' => 'institution（' . get_string('institution') . '）',
-        'city'        => 'city（'    . get_string('city')         . '）',
-        'country'     => 'country（' . get_string('country')      . '）',
-        'phone1'      => 'phone1（'  . get_string('phone1')       . '）',
-        'phone2'      => 'phone2（'  . get_string('phone2')       . '）',
-    ];
+    // mdl_user フィールドのラベル（Moodleコア言語パックから引く。provisioner に集約）
+    $user_field_labels = block_dbm_record_provisioner_provisioner::get_user_field_labels();
     $profile_options = [];
     foreach ($enabled_user_fields as $uf) {
         $uf = trim($uf);
@@ -435,6 +448,11 @@ JS;
         get_string('back_button', 'block_dbm_record_provisioner'),
         ['class' => 'btn btn-secondary']
     );
+    echo html_writer::link(
+        new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
+        get_string('cancel'),
+        ['class' => 'btn btn-outline-secondary ml-2']
+    );
     echo html_writer::end_div();
     echo html_writer::end_tag('form');
     echo $OUTPUT->footer();
@@ -543,6 +561,11 @@ if ($step === 'target') {
         get_string('back_button', 'block_dbm_record_provisioner'),
         ['class' => 'btn btn-secondary']
     );
+    echo html_writer::link(
+        new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
+        get_string('cancel'),
+        ['class' => 'btn btn-outline-secondary ml-2']
+    );
     echo html_writer::end_div();
     echo html_writer::end_tag('form');
     echo $OUTPUT->footer();
@@ -637,6 +660,11 @@ if ($step === 'preview') {
         new moodle_url($PAGE->url, ['step' => 'target']),
         get_string('back_button', 'block_dbm_record_provisioner'),
         ['class' => 'btn btn-secondary']
+    );
+    echo html_writer::link(
+        new moodle_url($PAGE->url, ['step' => 'cancel', 'sesskey' => sesskey()]),
+        get_string('cancel'),
+        ['class' => 'btn btn-outline-secondary ml-2']
     );
     echo html_writer::end_div();
     echo html_writer::end_tag('form');
