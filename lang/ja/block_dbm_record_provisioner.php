@@ -60,7 +60,7 @@ $string['select_role']               = '-- ロールを選択 --';
 $string['select_cohort']             = '-- コーホートを選択 --';
 $string['select_group']              = '-- グループを選択 --';
 $string['profile_value_placeholder'] = '一致する値を入力';
-$string['csv_upload_desc']           = '{$a} を1行1件で記載したCSVファイルをアップロードしてください（ヘッダー行は省略可）。';
+$string['csv_upload_desc']           = '1列目に {$a} を1行1件で記載したCSVファイルをアップロードしてください。2列目以降に班番号などを入れると、マッピングのソース「CSV列」でフィールドに入れられます。1行目をヘッダー（1列目が idnumber / username）にすると、2列目以降の見出しが列名になります（省略時は「列2」「列3」…）。文字コードはUTF-8・Shift_JISのどちらでも構いません。';
 
 $string['duplicate_handling'] = '同一ユーザーの空レコードが既にある場合…';
 $string['duplicate_skip']     = 'スキップする（重複して追加しない）';
@@ -109,8 +109,6 @@ $string['settings_mapping_fieldname']        = 'フィールド名（完全一�
 $string['settings_mapping_fieldname_desc']   = 'データベースフィールドの名前を正確に入力してください。';
 $string['settings_mapping_source']           = 'デフォルトのソース';
 $string['settings_mapping_nosource']         = '-- 未設定 --';
-$string['csv_not_found_warning'] = 'CSVの {$a} 件のIDがMoodleユーザーに見つかりませんでした（スキップされます）：';
-$string['csv_duplicate_warning'] = 'CSVの {$a} 件のIDが複数のMoodleユーザーに一致したため、特定できずスキップされます：';
 
 // ---- Admin bulk provision ----
 $string['bulk_provision_heading']           = '一括レコード生成（管理者）';
@@ -126,3 +124,33 @@ $string['admin_group_no_grouping']          = '（一括モードではグルー
 $string['backtoadmin']                      = '設定ページに戻る';
 $string['error_no_category_selected']       = 'カテゴリを選択してください。';
 
+// ---- v0.2.0: コース外ユーザー ----
+$string['dbm_record_provisioner:provisionexternal'] = 'コース未登録のユーザーも生成対象にする';
+$string['include_external_heading'] = 'コース未登録のユーザー';
+$string['include_external'] = 'コース未登録のユーザーも生成対象にする（コーホート・プロファイル・CSV指定のとき）';
+$string['include_external_desc'] = '評価票のように学生本人に見せない用途では、学生をコースに登録しないほうが安全な場合があります。未登録のユーザーはグループに所属していないため、ソースが「グループ名」のフィールドは空になり、グループ割り当てもできません。';
+
+// ---- v0.2.0: プレビュー内訳 ----
+$string['breakdown_heading'] = '対象者の内訳';
+$string['breakdown_category'] = '区分';
+$string['breakdown_count'] = '人数';
+$string['breakdown_action'] = '扱い';
+$string['breakdown_list'] = '一覧';
+$string['breakdown_enrolled'] = 'コース登録者';
+$string['breakdown_external'] = 'コース未登録';
+$string['breakdown_not_found'] = 'Moodleにユーザーが見つからない（CSV）';
+$string['breakdown_duplicate'] = '複数のユーザーに一致（CSV）';
+$string['breakdown_generate'] = '生成';
+$string['breakdown_exclude'] = '除外';
+$string['breakdown_show'] = '表示';
+$string['breakdown_more'] = 'ほか {$a} 名';
+$string['breakdown_external_hint'] = 'コース未登録のユーザーは生成対象から除外されます。含める場合は、対象者指定に戻って「コース未登録のユーザーも生成対象にする」を選択してください（権限が必要です）。';
+
+// ---- v0.2.0: コーホート候補 ----
+$string['cohort_option_label'] = '{$a->name}（登録者 {$a->enrolled} / 全 {$a->members} 名）';
+
+// ---- v0.2.0: CSV列 ----
+$string['csv_col_default'] = '列{$a}';
+$string['csv_col_placeholder'] = 'CSVの列名（例：班番号）';
+$string['csv_col_no_csv'] = 'ソースが「CSV列」のフィールド（{$a}）は空になります。対象者指定がCSVアップロードではないためです。';
+$string['csv_col_missing'] = 'CSVに次の列が見つからないため、該当フィールドは空になります：{$a->fields}（CSVの列：{$a->columns}）';

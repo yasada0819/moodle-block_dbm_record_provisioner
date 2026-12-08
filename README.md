@@ -17,6 +17,10 @@ Traditionally this required an administrator to manually prepare and import a CS
 - Step-by-step wizard: DB selection → field mapping → target users → confirm → execute
 - Multiple Database activities can be provisioned at once (identical field structure required)
 - Flexible target user selection: all enrolled users, by role, cohort, profile field, CSV upload, or group
+- Optionally provision records for users **not enrolled** in the course (cohort / profile field / CSV), with a dedicated capability
+- Preview shows a breakdown of target users (enrolled / not enrolled / not found / ambiguous) with expandable lists
+- Cohorts available in the course's category and its parents can be selected
+- Extra CSV columns (e.g. team number) can be mapped into fields
 - Field mapping UI with JavaScript-driven parameter switching (profile field / grouping selector)
 - Site-wide default mapping configurable by administrators (field name exact match)
 - Duplicate handling: skip or add (overwrite is never allowed)
@@ -76,9 +80,31 @@ Mapping settings are saved per block instance — no need to reconfigure on subs
 | `Full name` | `lastname + firstname` from `mdl_user` |
 | `User profile field` | Any enabled `mdl_user` field (e.g. `idnumber`) or custom profile field |
 | `Group name` | The user's group name; optionally filtered by grouping |
-| `CSV column` | Value pre-parsed from an uploaded CSV |
+| `CSV column` | Value of the named column in the target-user CSV (teacher flow, CSV target mode only) |
 
 Enabled `mdl_user` fields (e.g. `idnumber`, `email`, `department`) are configurable in site administration.
+
+---
+
+## Target-user CSV format
+
+```
+idnumber,Team,Department
+S001,3,Internal medicine
+S002,5,Surgery
+```
+
+- The first column identifies the user (`idnumber` or `username`, chosen in the wizard).
+- If the first cell of the first row is `idnumber` / `username`, the row is treated as a header and its cells become column names. Otherwise columns are named "Column 2", "Column 3", ...
+- Additional columns are optional. Use them with the `CSV column` mapping source by entering the column name.
+- UTF-8 (with or without BOM), Shift_JIS and EUC-JP are detected automatically.
+- Deleted users are ignored. IDs that match more than one user are excluded and listed in the preview.
+
+## Users not enrolled in the course
+
+With the `block/dbm_record_provisioner:provisionexternal` capability, the target step shows an option to also provision records for users who are not enrolled in the course (cohort, profile field and CSV modes).
+
+This is useful for assessment sheets that students should not see: records are tied to the student's user ID, but since the student is not enrolled they cannot open the course even if a setting is changed by mistake. Fields sourced from group name stay empty for such users, and group assignment is not available.
 
 ---
 
@@ -96,6 +122,7 @@ For finer-grained deletion, use the Database module's built-in entry management.
 |---|---|
 | `block/dbm_record_provisioner:provision` | Manager, Editing teacher |
 | `block/dbm_record_provisioner:addinstance` | Manager, Editing teacher |
+| `block/dbm_record_provisioner:provisionexternal` | Manager (grant to teachers only if your site allows it) |
 
 Admin bulk provisioning requires `moodle/site:config`.
 
@@ -119,7 +146,8 @@ block_dbm_record_provisioner/
 │   └── ja/block_dbm_record_provisioner.php
 └── classes/
     ├── provisioner.php                 # Core record generation logic
-    └── target_resolver.php             # Target user resolution (6 modes)
+    ├── target_resolver.php             # Target user resolution (6 modes)
+    └── csv_parser.php                  # Target-user CSV parsing (encoding, header, columns)
 ```
 
 ---
@@ -159,6 +187,10 @@ Moodleのデータベースモジュール（mod_data）に空レコードを一
 - ステップ形式のウィザード（DB選択 → マッピング → 対象者 → 確認 → 実行）
 - 複数DBへの同時生成（フィールド構成が一致している場合）
 - 対象者指定の6パターン：コース登録者全員・ロール指定・コーホート・プロファイルフィールド・CSVアップロード・グループ
+- コース**未登録**のユーザーも生成対象にできるオプション（コーホート・プロファイル・CSV指定時、専用の権限が必要）
+- プレビューで対象者の内訳（登録者／未登録／見つからない／複数一致）と一覧を確認できる
+- コーホートは、コースのカテゴリとその上位にあるものから選べる
+- CSVの2列目以降（班番号など）をフィールドに入れられる（ソース「CSV列」）
 - JSによるパラメータ欄の切り替え（プロファイルフィールド選択 / グルーピング選択）
 - サイト管理でデフォルトマッピングを設定可能（フィールド名の完全一致で自動適用）
 - 重複時の動作選択（スキップ or 追加）。上書きは絶対なし
@@ -199,6 +231,28 @@ Moodleのデータベースモジュール（mod_data）に空レコードを一
 4. 対象DBモジュールを選択（「DB名（コース名）」形式で一覧表示）
 5. マッピング確認 → 対象者指定（全員 or ロール指定）→ 実行
 6. 結果はコース別の明細テーブルで表示
+
+### 対象者CSVの形式
+
+```
+idnumber,班番号,診療科
+S001,3,内科
+S002,5,外科
+```
+
+- 1列目はユーザーを特定するID（idnumber か username をウィザードで選択）
+- 1行目の1列目が `idnumber` / `username` ならヘッダー行として扱い、2列目以降の見出しを列名にします（ヘッダーがなければ「列2」「列3」…）
+- 2列目以降は任意。マッピングでソース「CSV列」を選び、列名を入力するとそのフィールドに入ります
+- 文字コードは UTF-8（BOMあり・なし）・Shift_JIS・EUC-JP を自動判定します
+- 削除済みユーザーは対象外。複数のユーザーに一致したIDは除外し、プレビューに一覧表示します
+
+### コース未登録のユーザーについて
+
+権限 `block/dbm_record_provisioner:provisionexternal` を持つユーザーには、対象者指定画面に「コース未登録のユーザーも生成対象にする」オプションが表示されます（コーホート・プロファイル・CSV指定時）。
+
+評価票のように学生本人に見せない用途では、学生をコースに登録しないほうが安全です。レコードは学生のユーザーIDに紐づくので後から抽出できますが、学生はコースに入れないため、設定ミスで表示が切り替わっても本人からは見えません。なお、未登録のユーザーはグループに所属していないため、ソースが「グループ名」のフィールドは空になり、グループ割り当てもできません。
+
+デフォルトでは manager のみに許可しています。教員に開放するかはサイトの方針で判断してください。
 
 ### 削除について
 

@@ -60,7 +60,7 @@ $string['select_role']          = '-- Select role --';
 $string['select_cohort']  = '-- Select cohort --';
 $string['select_group']   = '-- Select group --';
 $string['profile_value_placeholder'] = 'Enter value to match';
-$string['csv_upload_desc'] = 'Upload a CSV file with one {$a} per row (header row is optional).';
+$string['csv_upload_desc']           = 'Upload a CSV file with one {$a} per line in the first column. Additional columns (e.g. team number) can be put into fields with the \'CSV column\' mapping source. If the first row is a header (first cell idnumber / username), its cells are used as column names; otherwise columns are named Column 2, Column 3, and so on. UTF-8 and Shift_JIS are both accepted.';
 
 $string['duplicate_handling'] = 'If a user already has an empty record...';
 $string['duplicate_skip']     = 'Skip (do not add another)';
@@ -109,8 +109,6 @@ $string['settings_mapping_fieldname']       = 'Field name (exact match)';
 $string['settings_mapping_fieldname_desc']  = 'Enter the exact name of the database field.';
 $string['settings_mapping_source']          = 'Default source';
 $string['settings_mapping_nosource']        = '-- Not set --';
-$string['csv_not_found_warning'] = '{$a} ID(s) in the CSV could not be matched to any Moodle user and will be skipped:';
-$string['csv_duplicate_warning'] = '{$a} ID(s) in the CSV matched more than one Moodle user and will be skipped:';
 
 // ---- Admin bulk provision ----
 $string['bulk_provision_heading']           = 'Bulk record provisioning (admin)';
@@ -127,3 +125,33 @@ $string['backtoadmin']                      = 'Back to settings';
 
 $string['error_no_category_selected'] = 'Please select a category.';
 
+// ---- v0.2.0: コース外ユーザー ----
+$string['dbm_record_provisioner:provisionexternal'] = 'Provision records for users not enrolled in the course';
+$string['include_external_heading'] = 'Users not enrolled in this course';
+$string['include_external'] = 'Also provision records for users not enrolled in this course (cohort, profile field or CSV only)';
+$string['include_external_desc'] = 'For uses such as assessment sheets that students should not see, it can be safer not to enrol students in the course. Non-enrolled users belong to no group, so fields sourced from group name stay empty and group assignment is not available.';
+
+// ---- v0.2.0: プレビュー内訳 ----
+$string['breakdown_heading'] = 'Target users breakdown';
+$string['breakdown_category'] = 'Category';
+$string['breakdown_count'] = 'Users';
+$string['breakdown_action'] = 'Action';
+$string['breakdown_list'] = 'List';
+$string['breakdown_enrolled'] = 'Enrolled in this course';
+$string['breakdown_external'] = 'Not enrolled in this course';
+$string['breakdown_not_found'] = 'No matching Moodle user (CSV)';
+$string['breakdown_duplicate'] = 'Matched more than one user (CSV)';
+$string['breakdown_generate'] = 'Provision';
+$string['breakdown_exclude'] = 'Excluded';
+$string['breakdown_show'] = 'Show';
+$string['breakdown_more'] = 'and {$a} more';
+$string['breakdown_external_hint'] = 'Users not enrolled in this course are excluded. To include them, go back to the target step and tick the option for non-enrolled users (requires permission).';
+
+// ---- v0.2.0: コーホート候補 ----
+$string['cohort_option_label'] = '{$a->name} ({$a->enrolled} enrolled / {$a->members} members)';
+
+// ---- v0.2.0: CSV列 ----
+$string['csv_col_default'] = 'Column {$a}';
+$string['csv_col_placeholder'] = 'CSV column name (e.g. Team)';
+$string['csv_col_no_csv'] = 'Fields sourced from a CSV column ({$a}) will be empty, because the target users were not specified by CSV upload.';
+$string['csv_col_missing'] = 'These columns were not found in the CSV, so the fields will be empty: {$a->fields} (CSV columns: {$a->columns})';
