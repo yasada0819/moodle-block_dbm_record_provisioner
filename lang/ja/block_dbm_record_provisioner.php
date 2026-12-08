@@ -101,7 +101,7 @@ $string['error_field_mismatch'] = '選択したデータベースのフィール
 $string['settings_userfields_heading']       = 'データソースとして使用するユーザーフィールド';
 $string['settings_userfields_desc']          = 'フィールドマッピングのデータソースとして使用できる mdl_user フィールドを選択してください。';
 $string['settings_enabled_user_fields']      = '有効にするユーザーフィールド';
-$string['settings_enabled_user_fields_desc'] = 'ここで有効にしたフィールドが、マッピング画面のプロファイル選択肢に表示されます。';
+$string['settings_enabled_user_fields_desc'] = 'ここで有効にしたフィールドが、マッピング画面のプロファイル選択肢に表示されます。 username を有効にすると、ログインIDがデータベースのエントリに書き込まれます。エントリを閲覧できる人（学生同士で見せる運用の場合は学生も）にログインIDが見えることになるため、運用に合わせて判断してください。';
 $string['settings_mapping_heading']          = 'デフォルトフィールドマッピング';
 $string['settings_mapping_desc']             = 'データベースフィールド名（完全一致）でデフォルトのマッピングを定義します。ブロックインスタンスにマッピングが未設定の場合に適用されます。';
 $string['settings_mapping_row']              = 'マッピング {$a}';
@@ -154,3 +154,6 @@ $string['csv_col_default'] = '列{$a}';
 $string['csv_col_placeholder'] = 'CSVの列名（例：班番号）';
 $string['csv_col_no_csv'] = 'ソースが「CSV列」のフィールド（{$a}）は空になります。対象者指定がCSVアップロードではないためです。';
 $string['csv_col_missing'] = 'CSVに次の列が見つからないため、該当フィールドは空になります：{$a->fields}（CSVの列：{$a->columns}）';
+
+// ---- v0.2.1 ----
+$string['source_email_local'] = 'メールアドレスの@より前';

@@ -101,7 +101,7 @@ $string['error_field_mismatch'] = 'The selected databases have different field c
 $string['settings_userfields_heading']      = 'User fields available as data source';
 $string['settings_userfields_desc']         = 'Select which mdl_user fields can be used as a data source in field mapping.';
 $string['settings_enabled_user_fields']     = 'Enabled user fields';
-$string['settings_enabled_user_fields_desc'] = 'These fields will appear in the profile field selector on the mapping screen.';
+$string['settings_enabled_user_fields_desc'] = 'These fields will appear in the profile field selector on the mapping screen. If you enable username, login names are written into database entries and become visible to anyone who can view those entries (including students, if entries are shared among them).';
 $string['settings_mapping_heading']         = 'Default field mapping';
 $string['settings_mapping_desc']            = 'Define default mappings by database field name (exact match). These are applied when no mapping has been saved for a block instance.';
 $string['settings_mapping_row']             = 'Mapping {$a}';
@@ -155,3 +155,6 @@ $string['csv_col_default'] = 'Column {$a}';
 $string['csv_col_placeholder'] = 'CSV column name (e.g. Team)';
 $string['csv_col_no_csv'] = 'Fields sourced from a CSV column ({$a}) will be empty, because the target users were not specified by CSV upload.';
 $string['csv_col_missing'] = 'These columns were not found in the CSV, so the fields will be empty: {$a->fields} (CSV columns: {$a->columns})';
+
+// ---- v0.2.1 ----
+$string['source_email_local'] = 'Email address (part before @)';

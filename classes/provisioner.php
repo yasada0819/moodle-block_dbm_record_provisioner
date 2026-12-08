@@ -23,7 +23,31 @@ class block_dbm_record_provisioner_provisioner {
     const MAPPING_VERSION = 2;
 
     /** @var string[] source=profile で直接参照してよい mdl_user の列 */
-    const USER_FIELDS = ['idnumber', 'email', 'department', 'institution', 'city', 'country', 'phone1', 'phone2'];
+    const USER_FIELDS = ['idnumber', 'username', 'email', 'department', 'institution', 'city', 'country', 'phone1', 'phone2'];
+
+    /** @var string 「メールアドレスの@より前」を表す仮想フィールド名 */
+    const EMAIL_LOCAL = 'email_local';
+
+    /**
+     * source=profile で選べる mdl_user フィールドの表示ラベル
+     * （サイト管理の設定画面とマッピング画面で共通に使う）
+     *
+     * @return array フィールド名 => ラベル
+     */
+    public static function get_user_field_labels(): array {
+        return [
+            'idnumber'        => 'idnumber（' . get_string('idnumber') . '）',
+            'username'        => 'username（' . get_string('username') . '）',
+            'email'           => 'email（' . get_string('email') . '）',
+            self::EMAIL_LOCAL => get_string('source_email_local', 'block_dbm_record_provisioner'),
+            'department'      => 'department（' . get_string('department') . '）',
+            'institution'     => 'institution（' . get_string('institution') . '）',
+            'city'            => 'city（' . get_string('city') . '）',
+            'country'         => 'country（' . get_string('country') . '）',
+            'phone1'          => 'phone1（' . get_string('phone1') . '）',
+            'phone2'          => 'phone2（' . get_string('phone2') . '）',
+        ];
+    }
 
     /** @var int[] 対象DBモジュールIDの配列 */
     private $dataids;
@@ -281,6 +305,12 @@ class block_dbm_record_provisioner_provisioner {
                 // param が mdl_user の列名（idnumber, email など）なら mdl_user から
                 // param が数値ならカスタムプロファイルフィールド（mdl_user_info_data）から
                 $param = (string)($map['param'] ?? '');
+                if ($param === self::EMAIL_LOCAL) {
+                    // メールアドレスの@より前
+                    $email = (string)$DB->get_field('user', 'email', ['id' => $userid]);
+                    $at    = strpos($email, '@');
+                    return $at === false ? $email : substr($email, 0, $at);
+                }
                 if (in_array($param, self::USER_FIELDS, true)) {
                     $value = $DB->get_field('user', $param, ['id' => $userid]);
                     return $value === false || $value === null ? '' : (string)$value;

@@ -28,16 +28,7 @@ if ($ADMIN->fulltree) {
 
     // 有効にするmdl_userフィールドをチェックボックスで選択
     // ラベルはMoodleコア言語パックから引用（言語置換に自動追従）
-    $user_field_options = [
-        'idnumber'    => 'idnumber（' . get_string('idnumber')    . '）',
-        'email'       => 'email（'    . get_string('email')       . '）',
-        'department'  => 'department（' . get_string('department') . '）',
-        'institution' => 'institution（' . get_string('institution') . '）',
-        'city'        => 'city（'    . get_string('city')         . '）',
-        'country'     => 'country（' . get_string('country')      . '）',
-        'phone1'      => 'phone1（'  . get_string('phone1')       . '）',
-        'phone2'      => 'phone2（'  . get_string('phone2')       . '）',
-    ];
+    $user_field_options = block_dbm_record_provisioner_provisioner::get_user_field_labels();
 
     $settings->add(new admin_setting_configmulticheckbox(
         'block_dbm_record_provisioner/enabled_user_fields',
